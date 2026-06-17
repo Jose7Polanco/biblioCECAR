@@ -1,11 +1,142 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
+
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBooks — Iniciar sesión</title>
+  <link rel="stylesheet" href="css/style.css">
 </head>
+
 <body>
-    
+
+  <!-- Botón de acceso rápido para Invitados en la parte superior derecha -->
+  <button class="btn-invitado-top" onclick="ingresarComoInvitado()">
+    Acceso Invitado 🔓
+  </button>
+
+  <div class="login-wrap">
+    <div class="login-caja">
+
+      <div class="logo">
+        <h1>📚 SmartBooks</h1>
+        <p>Sistema de Gestión de Biblioteca · CECAR</p>
+      </div>
+
+      <!-- Alertas -->
+      <div id="alerta-error" class="alerta alerta-error"></div>
+      <div id="alerta-exito" class="alerta alerta-exito"></div>
+
+      <!-- Formulario de login -->
+      <div class="login-campo">
+        <label for="correo">Correo electrónico <span class="requerido">*</span></label>
+        <input type="email" id="correo" placeholder="ejemplo@yopmail.com" required>
+      </div>
+
+      <div class="login-campo">
+        <label for="contrasena">Contraseña <span class="requerido">*</span></label>
+        <input type="password" id="contrasena" placeholder="Tu contraseña" required>
+      </div>
+
+      <button class="login-btn" onclick="iniciarSesion()">INGRESAR AL SISTEMA</button>
+
+      <p class="login-nota">Solo usuarios registrados por el administrador pueden ingresar.</p>
+
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    // Si ya hay sesión activa, ir al destino correspondiente según el rol
+    if (localStorage.getItem("token")) {
+      const usuario = getUsuario();
+      const rol = usuario?.rol;
+      const esInvitado = rol == 3 || rol === "INVITADO" || rol === "Invitado";
+      if (esInvitado) {
+        window.location.href = "pages/libros.html";
+      } else {
+        window.location.href = "pages/dashboard.html";
+      }
+    }
+
+    async function iniciarSesion() {
+      const correo = document.getElementById("correo").value.trim();
+      const contrasena = document.getElementById("contrasena").value.trim();
+
+      // Validación básica en el frontend
+      if (!correo || !contrasena) {
+        mostrarError("Por favor completa todos los campos.");
+        return;
+      }
+
+      if (!correo.includes("@")) {
+        mostrarError("El correo no tiene un formato válido.");
+        return;
+      }
+
+      if (contrasena.length < 6) {
+        mostrarError("La contraseña debe tener al menos 6 caracteres.");
+        return;
+      }
+
+      // Llamada a la API de inicio de sesión
+      const resultado = await apiLogin(correo, contrasena);
+
+      if (resultado && !resultado.error) {
+        // Redirigir según el rol del usuario autenticado
+        const usuario = getUsuario();
+        const rol = usuario?.rol;
+        const esInvitado = rol == 3 || rol === "INVITADO" || rol === "Invitado";
+        
+        if (esInvitado) {
+          window.location.href = "pages/libros.html";
+        } else {
+          window.location.href = "pages/dashboard.html";
+        }
+      } else {
+        mostrarError(resultado?.error || "Correo o contraseña incorrectos.");
+      }
+    }
+
+    async function ingresarComoInvitado() {
+      // Limpiar cualquier alerta previa
+      const errorEl = document.getElementById("alerta-error");
+      const exitoEl = document.getElementById("alerta-exito");
+      if (errorEl) errorEl.style.display = "none";
+      if (exitoEl) exitoEl.style.display = "none";
+
+      // Desactivar botón para evitar múltiples clics
+      const btn = document.querySelector(".btn-invitado-top");
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = 'Ingresando... ⌛';
+      }
+
+      const correoInvitado = "invitado@yopmail.com";
+      const contrasenaInvitado = "InvitadoCDI2026";
+
+      const resultado = await apiLogin(correoInvitado, contrasenaInvitado);
+
+      if (resultado && !resultado.error) {
+        mostrarExito("¡Ingreso exitoso como Invitado!");
+        setTimeout(() => {
+          window.location.href = "pages/libros.html";
+        }, 800);
+      } else {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = 'Acceso Invitado 🔓';
+        }
+        mostrarError(resultado?.error || "No se pudo ingresar como Invitado. Intente más tarde.");
+      }
+    }
+
+    // Permitir login con la tecla Enter
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") iniciarSesion();
+    });
+  </script>
+
 </body>
+
 </html>

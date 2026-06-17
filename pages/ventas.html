@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBooks — Ventas</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/layout.js"></script>
+  <script>
+    verificarSesion();
+
+    const html = `
+    <div class="page-header">
+      <h2>Gestión de Ventas</h2>
+      <p>Consultar y registrar ventas de libros</p>
+    </div>
+
+    <!-- Filtros de búsqueda -->
+    <div class="filtros">
+      <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+        <label for="filtro-cliente">Cédula Cliente:</label>
+        <input type="text" id="filtro-cliente" placeholder="Identificación..." oninput="buscarVentasAPI()">
+
+        <label for="filtro-desde">Desde:</label>
+        <input type="date" id="filtro-desde" onchange="buscarVentasAPI()">
+
+        <label for="filtro-hasta">Hasta:</label>
+        <input type="date" id="filtro-hasta" onchange="buscarVentasAPI()">
+      </div>
+      <button class="btn btn-primary" onclick="mostrarFormularioCrear()" style="margin-left: auto;">+ Nueva venta</button>
+    </div>
+
+    <!-- Tabla de ventas -->
+    <div class="table-container">
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th>Recibo</th>
+            <th>Comprobante</th>
+            <th>Cliente</th>
+            <th>Fecha</th>
+            <th>Total</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-ventas">
+          <tr><td colspan="6" class="tabla-vacia">Cargando...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Formulario de Nueva Venta -->
+    <div class="form-seccion" id="form-container" style="display:none; margin-top: 24px;">
+      <h3>Registrar Nueva Venta</h3>
+      
+      <div class="form-grid">
+        <div class="form-grupo">
+          <label for="identificacionCliente">Cliente <span class="requerido">*</span></label>
+          <select id="identificacionCliente">
+            <option value="">Seleccione un cliente...</option>
+          </select>
+        </div>
+        <div class="form-grupo">
+          <label for="numeroComprobante">Número Comprobante <span class="requerido">*</span></label>
+          <input type="text" id="numeroComprobante" placeholder="Ej: COMP-0012">
+        </div>
+        <div class="form-grupo completo">
+          <label for="observaciones">Observaciones</label>
+          <textarea id="observaciones" placeholder="Escriba comentarios si aplica..."></textarea>
+        </div>
+      </div>
+
+      <div class="separador"></div>
+
+      <!-- Carrito de Libros -->
+      <h4 style="font-size:14px;color:#fff;margin-bottom:12px;font-weight:600;">Ítems de Venta</h4>
+      
+      <div class="form-grid" style="grid-template-columns: 2fr 1fr 1fr 1fr; align-items: flex-end; margin-bottom: 16px;">
+        <div class="form-grupo">
+          <label for="cart-libro">Libro</label>
+          <select id="cart-libro" onchange="actualizarLotesDisponibles()">
+            <option value="">Seleccione libro...</option>
+          </select>
+        </div>
+        <div class="form-grupo">
+          <label for="cart-lote">Lote disponible</label>
+          <select id="cart-lote" onchange="actualizarStockMaximo()">
+            <option value="">Seleccione lote...</option>
+          </select>
+        </div>
+        <div class="form-grupo">
+          <label for="cart-cantidad">Cantidad</label>
+          <input type="number" id="cart-cantidad" min="1" placeholder="Cant." value="1">
+        </div>
+        <button class="btn btn-secondary" onclick="agregarItemCarrito()" style="height: 42px;">Agregar</button>
+      </div>
+
+      <table class="tabla-items">
+        <thead>
+          <tr>
+            <th>Libro</th>
+            <th>Lote</th>
+            <th>Cantidad</th>
+            <th>Precio Unitario</th>
+            <th>Subtotal</th>
+            <th>Acción</th>
+          </tr>
+        </thead>
+        <tbody id="carrito-cuerpo">
+          <tr><td colspan="6" style="text-align:center;padding:12px;color:var(--text-muted);font-style:italic;">No hay libros agregados al carrito.</td></tr>
+        </tbody>
+      </table>
+
+      <div class="total-venta">
+        Total Venta: <span id="total-carrito-lbl" style="color: #6ee7b7;">$0</span>
+      </div>
+
+      <div class="form-acciones">
+        <button class="btn btn-primary" onclick="guardarVenta()">💾 Registrar Venta</button>
+        <button class="btn btn-secondary" onclick="ocultarFormulario()">Cancelar</button>
+      </div>
+    </div>
+
+    <!-- Detalle de Venta -->
+    <div class="form-seccion" id="detalle-container" style="display:none; margin-top: 24px;">
+      <h3>Resumen de la Venta</h3>
+      <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+        <div class="form-grupo"><strong>Recibo:</strong> <span id="det-recibo"></span></div>
+        <div class="form-grupo"><strong>Comprobante:</strong> <span id="det-comprobante"></span></div>
+        <div class="form-grupo"><strong>Cliente:</strong> <span id="det-cliente"></span></div>
+        <div class="form-grupo"><strong>Fecha:</strong> <span id="det-fecha"></span></div>
+        <div class="form-grupo completo"><strong>Total Facturado:</strong> <span id="det-total" style="color: #6ee7b7; font-weight: bold; font-size: 18px;"></span></div>
+      </div>
+      <div class="form-acciones">
+        <button class="btn btn-secondary" onclick="document.getElementById('detalle-container').style.display='none'">Cerrar Detalles</button>
+      </div>
+    </div>
+    `;
+
+    renderLayout("ventas.html", "Ventas", html);
+
+    let clientesCache = [];
+    let librosCache = [];
+    let inventarioCache = [];
+    let ingresosCache = [];
+    let carritoItems = [];
+
+    // Cargar listas iniciales
+    async function inicializarListas() {
+      // 1. Cargar clientes
+      const clientes = await apiGet(API.CLIENTES.LISTAR);
+      if (clientes) {
+        clientesCache = clientes;
+        const selectCliente = document.getElementById("identificacionCliente");
+        clientes.forEach(c => {
+          selectCliente.add(new Option(`${c.nombres} (${c.identificacion})`, c.identificacion));
+        });
+      }
+
+      // 2. Cargar libros
+      const libros = await apiGet(API.LIBROS.LISTAR);
+      if (libros) {
+        librosCache = libros;
+        const selectLibro = document.getElementById("cart-libro");
+        libros.forEach(l => {
+          selectLibro.add(new Option(l.nombre, l.id));
+        });
+      }
+
+      // 3. Cargar inventarios (lotes y stock disponible)
+      const urlInventario = API.INVENTARIO.STOCK_GENERAL.replace("/stock", "");
+      const inventario = await apiGet(urlInventario);
+      if (inventario) {
+        inventarioCache = inventario;
+      }
+
+      // 4. Cargar ingresos (precios de venta de cada lote)
+      const ingresos = await apiGet(API.INGRESOS.LISTAR);
+      if (ingresos) {
+        ingresosCache = ingresos;
+      }
+
+      // Cargar la tabla de ventas
+      buscarVentasAPI();
+    }
+
+    // Filtrar lotes disponibles al cambiar el libro
+    function actualizarLotesDisponibles() {
+      const libroId = document.getElementById("cart-libro").value;
+      const selectLote = document.getElementById("cart-lote");
+      selectLote.innerHTML = `<option value="">Seleccione lote...</option>`;
+      
+      if (!libroId) return;
+
+      const libro = librosCache.find(l => l.id == libroId);
+      if (!libro) return;
+
+      // Filtrar lotes en el inventario que tengan stock del libro seleccionado
+      const lotesDisponibles = inventarioCache.filter(inv => 
+        inv.nombreLibro === libro.nombre && 
+        inv.nivelLibro === libro.nivel &&
+        inv.stockDisponible > 0
+      );
+
+      lotesDisponibles.forEach(lot => {
+        selectLote.add(new Option(`Lote ${lot.lote} (${lot.stockDisponible} unds)`, lot.lote));
+      });
+    }
+
+    // Validar cantidad máxima al cambiar de lote
+    function actualizarStockMaximo() {
+      const libroId = document.getElementById("cart-libro").value;
+      const lote = document.getElementById("cart-lote").value;
+      const inputCantidad = document.getElementById("cart-cantidad");
+
+      if (!libroId || !lote) {
+        inputCantidad.max = "";
+        return;
+      }
+
+      const libro = librosCache.find(l => l.id == libroId);
+      const invItem = inventarioCache.find(inv => 
+        inv.nombreLibro === libro.nombre && 
+        inv.nivelLibro === libro.nivel &&
+        inv.lote == lote
+      );
+
+      if (invItem) {
+        inputCantidad.max = invItem.stockDisponible;
+        inputCantidad.placeholder = `Máx ${invItem.stockDisponible}`;
+      }
+    }
+
+    // Agregar ítem al carrito de ventas
+    async function agregarItemCarrito() {
+      const libroId = document.getElementById("cart-libro").value;
+      const lote = document.getElementById("cart-lote").value;
+      const cantidad = parseInt(document.getElementById("cart-cantidad").value);
+
+      if (!libroId || !lote || isNaN(cantidad) || cantidad <= 0) {
+        mostrarError("Debes seleccionar libro, lote y una cantidad válida.");
+        return;
+      }
+
+      const libro = librosCache.find(l => l.id == libroId);
+      
+      // Validar stock disponible
+      const invItem = inventarioCache.find(inv => 
+        inv.nombreLibro === libro.nombre && 
+        inv.nivelLibro === libro.nivel &&
+        inv.lote == lote
+      );
+
+      if (!invItem || invItem.stockDisponible < cantidad) {
+        mostrarError(`Stock insuficiente. Máximo disponible: ${invItem ? invItem.stockDisponible : 0}`);
+        return;
+      }
+
+      // Buscar el precio de venta haciendo una consulta filtrada a la API en tiempo real
+      const res = await apiGet(`${API.INGRESOS.LISTAR}?libroId=${libroId}&Lote=${encodeURIComponent(lote)}`);
+      let precioUnitario = 0;
+      if (res) {
+        if (Array.isArray(res) && res.length > 0) {
+          precioUnitario = res[0].valorVentaPublico;
+        } else if (!Array.isArray(res) && res.valorVentaPublico) {
+          precioUnitario = res.valorVentaPublico;
+        }
+      }
+
+      if (precioUnitario === 0) {
+        mostrarError("No se pudo obtener el precio de venta para este lote.");
+        return;
+      }
+
+      // Validar si ya está en el carrito
+      const itemExistente = carritoItems.find(i => i.libroId == libroId && i.lote == lote);
+      if (itemExistente) {
+        if (itemExistente.cantidad + cantidad > invItem.stockDisponible) {
+          mostrarError(`La cantidad agregada supera el stock disponible.`);
+          return;
+        }
+        itemExistente.cantidad += cantidad;
+      } else {
+        carritoItems.push({
+          libroId: parseInt(libroId),
+          nombre: libro.nombre,
+          lote: lote,
+          cantidad: cantidad,
+          precioUnitario: precioUnitario
+        });
+      }
+
+      // Limpiar inputs de ítem
+      document.getElementById("cart-libro").value = "";
+      document.getElementById("cart-lote").innerHTML = `<option value="">Seleccione lote...</option>`;
+      document.getElementById("cart-cantidad").value = "1";
+
+      renderCarrito();
+    }
+
+    function removerItemCarrito(index) {
+      carritoItems.splice(index, 1);
+      renderCarrito();
+    }
+
+    function renderCarrito() {
+      const cuerpo = document.getElementById("carrito-cuerpo");
+      if (carritoItems.length === 0) {
+        cuerpo.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:12px;color:var(--text-muted);font-style:italic;">No hay libros agregados al carrito.</td></tr>`;
+        document.getElementById("total-carrito-lbl").textContent = "$0";
+        return;
+      }
+
+      let total = 0;
+      cuerpo.innerHTML = carritoItems.map((item, index) => {
+        const subtotal = item.precioUnitario * item.cantidad;
+        total += subtotal;
+
+        return `
+          <tr>
+            <td><strong>${item.nombre}</strong></td>
+            <td>Lote ${item.lote}</td>
+            <td>${item.cantidad}</td>
+            <td>$${item.precioUnitario.toLocaleString()}</td>
+            <td><strong style="color:#6ee7b7;">$${subtotal.toLocaleString()}</strong></td>
+            <td>
+              <button class="btn btn-danger btn-small" onclick="removerItemCarrito(${index})">Remover</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("total-carrito-lbl").textContent = `$${total.toLocaleString()}`;
+    }
+
+    // Listar ventas
+    async function buscarVentasAPI() {
+      const cliente = document.getElementById("filtro-cliente").value.trim();
+      const desde = document.getElementById("filtro-desde").value;
+      const hasta = document.getElementById("filtro-hasta").value;
+
+      let query = [];
+      if (cliente) query.push(`cliente=${encodeURIComponent(cliente)}`);
+      if (desde) {
+        const dISO = new Date(desde).toISOString();
+        query.push(`desde=${encodeURIComponent(dISO)}`);
+      }
+      if (hasta) {
+        const hDate = new Date(hasta);
+        hDate.setHours(23, 59, 59, 999);
+        query.push(`hasta=${encodeURIComponent(hDate.toISOString())}`);
+      }
+
+      const url = API.VENTAS.LISTAR + (query.length > 0 ? "?" + query.join("&") : "");
+      const data = await apiGet(url);
+      renderTabla(data);
+    }
+
+    function renderTabla(lista) {
+      const cuerpo = document.getElementById("tabla-ventas");
+      if (!lista || lista.length === 0) {
+        cuerpo.innerHTML = `<tr><td colspan="6" class="tabla-vacia">No se encontraron ventas registradas.</td></tr>`;
+        return;
+      }
+
+      cuerpo.innerHTML = lista.map(v => {
+        const fechaFormateada = v.fecha ? new Date(v.fecha).toLocaleDateString() : "—";
+        return `
+          <tr>
+            <td><strong>${v.numeroRecibo ?? "—"}</strong></td>
+            <td>${v.numeroComprobante ?? "—"}</td>
+            <td>${v.clienteNombre ?? "—"}</td>
+            <td>${fechaFormateada}</td>
+            <td><strong style="color:#6ee7b7;">$${v.total?.toLocaleString() ?? 0}</strong></td>
+            <td>
+              <div class="acciones">
+                <button class="btn btn-secondary btn-small" onclick="verDetalle(${v.id})">Detalles</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function ocultarFormulario() {
+      document.getElementById("form-container").style.display = "none";
+    }
+
+    function mostrarFormularioCrear() {
+      document.getElementById("form-container").style.display = "block";
+      document.getElementById("detalle-container").style.display = "none";
+
+      // Limpiar campos
+      document.getElementById("identificacionCliente").value = "";
+      document.getElementById("numeroComprobante").value = "";
+      document.getElementById("observaciones").value = "";
+      carritoItems = [];
+      renderCarrito();
+
+      document.getElementById("form-container").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function verDetalle(id) {
+      const v = await apiGet(API.VENTAS.DETALLE(id));
+      if (!v) return;
+
+      document.getElementById("detalle-container").style.display = "block";
+      document.getElementById("form-container").style.display = "none";
+
+      document.getElementById("det-recibo").textContent = v.numeroRecibo;
+      document.getElementById("det-comprobante").textContent = v.numeroComprobante;
+      document.getElementById("det-cliente").textContent = v.clienteNombre;
+      document.getElementById("det-fecha").textContent = v.fecha ? new Date(v.fecha).toLocaleString() : "—";
+      document.getElementById("det-total").textContent = `$${v.total?.toLocaleString() ?? 0}`;
+
+      document.getElementById("detalle-container").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function guardarVenta() {
+      const identificacionCliente = document.getElementById("identificacionCliente").value;
+      const numeroComprobante = document.getElementById("numeroComprobante").value.trim();
+      const observaciones = document.getElementById("observaciones").value.trim();
+
+      if (!identificacionCliente || !numeroComprobante) {
+        mostrarError("El cliente y el comprobante son obligatorios.");
+        return;
+      }
+
+      if (carritoItems.length === 0) {
+        mostrarError("Debes agregar al menos un libro al carrito para realizar la venta.");
+        return;
+      }
+
+      const body = {
+        identificacionCliente,
+        numeroComprobante,
+        observaciones,
+        items: carritoItems.map(item => ({
+          libroId: item.libroId,
+          lote: item.lote,
+          cantidad: item.cantidad
+        }))
+      };
+
+      const resultado = await apiPost(API.VENTAS.CREAR, body);
+      if (resultado) {
+        mostrarExito(`Venta registrada con éxito. Recibo: ${resultado.numeroRecibo}`);
+        ocultarFormulario();
+        
+        // Actualizar inventario caché local
+        const urlInventario = API.INVENTARIO.STOCK_GENERAL.replace("/stock", "");
+        const inventario = await apiGet(urlInventario);
+        if (inventario) inventarioCache = inventario;
+
+        buscarVentasAPI();
+      }
+    }
+
+    // Inicializar listas
+    inicializarListas();
+  </script>
+</body>
+
+</html>

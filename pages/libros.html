@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBooks — Libros</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/layout.js"></script>
+  <script>
+    verificarSesion();
+
+    const rol = getRol();
+    const esInvitado = rol == 3 || rol === "INVITADO" || rol === "Invitado";
+
+    // Si es invitado, ocultamos el botón de creación y la columna de acciones
+    const botonNuevoHtml = esInvitado 
+      ? "" 
+      : `<button class="btn btn-primary" onclick="mostrarFormularioCrear()" style="margin-left: auto;">+ Nuevo libro</button>`;
+
+    const html = `
+    <div class="page-header">
+      <h2>Catálogo de Libros</h2>
+      <p>Consultar, buscar y administrar libros de la biblioteca</p>
+    </div>
+
+    <!-- Barra de herramientas / Filtros -->
+    <div class="filtros">
+      <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+        <label for="filtro-nombre">Nombre:</label>
+        <input type="text" id="filtro-nombre" placeholder="Nombre..." oninput="filtrarLibrosAPI()">
+        
+        <label for="filtro-nivel">Nivel:</label>
+        <input type="text" id="filtro-nivel" placeholder="Ej: A1..." oninput="filtrarLibrosAPI()">
+        
+        <label for="filtro-edicion">Edición:</label>
+        <input type="text" id="filtro-edicion" placeholder="Ej: 2026..." oninput="filtrarLibrosAPI()">
+
+        <label for="filtro-tipo">Tipo:</label>
+        <select id="filtro-tipo" onchange="filtrarLibrosAPI()">
+          <option value="">Todos</option>
+          <option value="1">Student's Book</option>
+          <option value="2">Workbook</option>
+        </select>
+      </div>
+      ${botonNuevoHtml}
+    </div>
+
+    <!-- Tabla de libros -->
+    <div class="table-container">
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Nombre</th>
+            <th>Nivel</th>
+            <th>Tipo</th>
+            <th>Edición</th>
+            ${esInvitado ? "" : "<th>Acciones</th>"}
+          </tr>
+        </thead>
+        <tbody id="tabla-libros">
+          <tr><td colspan="${esInvitado ? 5 : 6}" class="tabla-vacia">Cargando...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Formulario Crear/Editar -->
+    <div class="form-seccion" id="form-container" style="display:none; margin-top: 24px;">
+      <h3 id="form-titulo">Registrar nuevo libro</h3>
+      <input type="hidden" id="libro-id">
+      
+      <div class="form-grid">
+        <div class="form-grupo">
+          <label for="nombre">Nombre del libro <span class="requerido">*</span></label>
+          <input type="text" id="nombre" placeholder="Ej: English File">
+        </div>
+        <div class="form-grupo">
+          <label for="nivel">Nivel <span class="requerido">*</span></label>
+          <input type="text" id="nivel" placeholder="Ej: A1-A2">
+        </div>
+        <div class="form-grupo">
+          <label for="tipo">Tipo <span class="requerido">*</span></label>
+          <select id="tipo">
+            <option value="1">Student's Book</option>
+            <option value="2">Workbook</option>
+          </select>
+        </div>
+        <div class="form-grupo">
+          <label for="edicion">Edición <span class="requerido">*</span></label>
+          <input type="text" id="edicion" placeholder="Ej: 4th Edition">
+        </div>
+        
+        <!-- Campos exclusivos para la CREACIÓN (DTO requiere estos campos inicialmente) -->
+        <div class="form-grupo creacion-only">
+          <label for="lote">Lote Inicial <span class="requerido">*</span></label>
+          <input type="number" id="lote" placeholder="Ej: 202601">
+        </div>
+        <div class="form-grupo creacion-only">
+          <label for="unidades">Unidades Iniciales <span class="requerido">*</span></label>
+          <input type="number" id="unidades" placeholder="Ej: 10">
+        </div>
+        <div class="form-grupo creacion-only">
+          <label for="valorCompra">Valor Compra <span class="requerido">*</span></label>
+          <input type="number" step="0.01" id="valorCompra" placeholder="Ej: 45000">
+        </div>
+        <div class="form-grupo creacion-only">
+          <label for="valorVentaPublico">Valor Venta Público <span class="requerido">*</span></label>
+          <input type="number" step="0.01" id="valorVentaPublico" placeholder="Ej: 60000">
+        </div>
+      </div>
+
+      <div class="form-acciones">
+        <button class="btn btn-primary" onclick="guardarLibro()">💾 Guardar</button>
+        <button class="btn btn-secondary" onclick="ocultarFormulario()">Cancelar</button>
+      </div>
+    </div>
+    `;
+
+    renderLayout("libros.html", "Libros", html);
+
+    let librosCache = [];
+
+    // Cargar y filtrar libros de la API
+    async function filtrarLibrosAPI() {
+      const nombre = document.getElementById("filtro-nombre").value.trim();
+      const nivel = document.getElementById("filtro-nivel").value.trim();
+      const edicion = document.getElementById("filtro-edicion").value.trim();
+      const tipo = document.getElementById("filtro-tipo").value;
+
+      // Armar query params
+      let params = [];
+      if (nombre) params.push(`Nombre=${encodeURIComponent(nombre)}`);
+      if (nivel) params.push(`Nivel=${encodeURIComponent(nivel)}`);
+      if (edicion) params.push(`Edicion=${encodeURIComponent(edicion)}`);
+      if (tipo) params.push(`Tipo=${tipo}`);
+
+      const url = API.LIBROS.LISTAR + (params.length > 0 ? "?" + params.join("&") : "");
+      
+      const data = await apiGet(url);
+      if (data) {
+        librosCache = data;
+        renderTabla(data);
+      }
+    }
+
+    function renderTabla(lista) {
+      const cuerpo = document.getElementById("tabla-libros");
+      if (!lista || lista.length === 0) {
+        cuerpo.innerHTML = `<tr><td colspan="${esInvitado ? 5 : 6}" class="tabla-vacia">No se encontraron libros.</td></tr>`;
+        return;
+      }
+
+      cuerpo.innerHTML = lista.map(l => {
+        const textoTipo = l.tipo === 1 ? "Student's Book" : l.tipo === 2 ? "Workbook" : "Otro";
+        const badgeTipo = l.tipo === 1 ? "badge-admin" : "badge-bib";
+
+        const btnAcciones = esInvitado 
+          ? "" 
+          : `
+            <td>
+              <div class="acciones">
+                <button class="btn btn-secondary btn-small" onclick="mostrarFormularioEditar(${l.id})">Editar</button>
+              </div>
+            </td>
+          `;
+
+        return `
+          <tr>
+            <td><strong>${l.id}</strong></td>
+            <td>${l.nombre ?? "—"}</td>
+            <td><span class="badge badge-invitado">${l.nivel ?? "—"}</span></td>
+            <td><span class="badge ${badgeTipo}">${textoTipo}</span></td>
+            <td>${l.edicion ?? "—"}</td>
+            ${btnAcciones}
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function ocultarFormulario() {
+      document.getElementById("form-container").style.display = "none";
+    }
+
+    function mostrarFormularioCrear() {
+      if (esInvitado) return;
+
+      document.getElementById("form-container").style.display = "block";
+      document.getElementById("form-titulo").textContent = "Registrar nuevo libro";
+      document.getElementById("libro-id").value = "";
+
+      // Mostrar los campos iniciales de stock/lotes/precios
+      const camposCreacion = document.querySelectorAll(".creacion-only");
+      camposCreacion.forEach(c => c.style.display = "flex");
+
+      // Limpiar campos
+      document.getElementById("nombre").value = "";
+      document.getElementById("nivel").value = "";
+      document.getElementById("tipo").value = "1";
+      document.getElementById("edicion").value = "";
+      document.getElementById("lote").value = "";
+      document.getElementById("unidades").value = "";
+      document.getElementById("valorCompra").value = "";
+      document.getElementById("valorVentaPublico").value = "";
+
+      document.getElementById("form-container").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function mostrarFormularioEditar(id) {
+      if (esInvitado) return;
+
+      const l = await apiGet(API.LIBROS.DETALLE(id));
+      if (!l) return;
+
+      document.getElementById("form-container").style.display = "block";
+      document.getElementById("form-titulo").textContent = "Editar libro";
+      document.getElementById("libro-id").value = l.id;
+
+      // Ocultar los campos de stock/lotes/precios en edición
+      const camposCreacion = document.querySelectorAll(".creacion-only");
+      camposCreacion.forEach(c => c.style.display = "none");
+
+      document.getElementById("nombre").value = l.nombre ?? "";
+      document.getElementById("nivel").value = l.nivel ?? "";
+      document.getElementById("tipo").value = l.tipo ?? "1";
+      document.getElementById("edicion").value = l.edicion ?? "";
+
+      document.getElementById("form-container").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function guardarLibro() {
+      if (esInvitado) return;
+
+      const id = document.getElementById("libro-id").value;
+      const nombre = document.getElementById("nombre").value.trim();
+      const nivel = document.getElementById("nivel").value.trim();
+      const tipo = document.getElementById("tipo").value;
+      const edicion = document.getElementById("edicion").value.trim();
+
+      if (!nombre || !nivel || !edicion) {
+        mostrarError("Por favor completa los campos obligatorios.");
+        return;
+      }
+
+      let resultado;
+      if (id) {
+        // Editar
+        const body = {
+          nombre,
+          nivel,
+          tipo: parseInt(tipo),
+          edicion
+        };
+        resultado = await apiPut(API.LIBROS.EDITAR(id), body);
+      } else {
+        // Crear
+        const lote = document.getElementById("lote").value;
+        const unidades = document.getElementById("unidades").value;
+        const valorCompra = document.getElementById("valorCompra").value;
+        const valorVentaPublico = document.getElementById("valorVentaPublico").value;
+
+        if (!lote || !unidades || !valorCompra || !valorVentaPublico) {
+          mostrarError("Debes especificar lote, unidades, valor de compra y valor de venta al público para crear el libro.");
+          return;
+        }
+
+        const body = {
+          nombre,
+          nivel,
+          tipo: parseInt(tipo),
+          edicion,
+          unidades: parseInt(unidades),
+          lote: lote,
+          valorCompra: parseFloat(valorCompra),
+          valorVentaPublico: parseFloat(valorVentaPublico)
+        };
+        resultado = await apiPost(API.LIBROS.CREAR, body);
+      }
+
+      if (resultado) {
+        mostrarExito(id ? "Libro actualizado correctamente." : "Libro registrado de forma exitosa.");
+        ocultarFormulario();
+        filtrarLibrosAPI();
+      }
+    }
+
+    // Inicializar carga
+    filtrarLibrosAPI();
+  </script>
+</body>
+
+</html>

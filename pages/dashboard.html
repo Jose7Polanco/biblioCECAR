@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBooks — Dashboard</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/layout.js"></script>
+  <script>
+    verificarSesion();
+
+    const html = `
+    <div class="page-header">
+      <h2>Panel principal</h2>
+      <p>Indicadores generales del sistema</p>
+    </div>
+
+    <!-- Tarjetas de indicadores -->
+    <div class="cards-grid" id="cards">
+      <div class="stat-card">
+        <div class="stat-icon">📖</div>
+        <div class="stat-info">
+          <div class="numero" id="total-libros">...</div>
+          <div class="etiqueta">Libros registrados</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🧑‍🤝‍🧑</div>
+        <div class="stat-info">
+          <div class="numero" id="total-clientes">...</div>
+          <div class="etiqueta">Clientes</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🧾</div>
+        <div class="stat-info">
+          <div class="numero" id="total-cant-ventas">...</div>
+          <div class="etiqueta">Cantidad Ventas (Mes)</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">💵</div>
+        <div class="stat-info">
+          <div class="numero" id="total-ventas-monto">...</div>
+          <div class="etiqueta">Recaudación (Mes)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ventas de hoy -->
+    <div style="margin-top: 10px;">
+      <h3 style="font-size:16px;color:#fff;margin-bottom:14px; font-weight: 600;">Ventas de Hoy</h3>
+      <div class="table-container">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th>Recibo</th>
+              <th>Fecha</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-ventas">
+            <tr><td colspan="3" class="tabla-vacia">Cargando...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    `;
+
+    // Renderizar layout
+    renderLayout("dashboard.html", "Panel principal", html);
+
+    // Cargar datos
+    async function cargarDashboard() {
+      const data = await apiGet(API.DASHBOARD.INDICADORES);
+
+      if (data) {
+        document.getElementById("total-libros").textContent = data.totalLibros ?? "0";
+        document.getElementById("total-clientes").textContent = data.totalClientes ?? "0";
+        document.getElementById("total-cant-ventas").textContent = data.cantVentasMes ?? "0";
+        document.getElementById("total-ventas-monto").textContent = data.totalVentasMes !== null && data.totalVentasMes !== undefined 
+          ? `$${data.totalVentasMes.toLocaleString()}` 
+          : "$0";
+
+        // Cargar Ventas de Hoy
+        const cuerpo = document.getElementById("tabla-ventas");
+        if (data.ventasHoy && data.ventasHoy.length > 0) {
+          cuerpo.innerHTML = data.ventasHoy.map(v => {
+            const fechaFormateada = v.fecha ? new Date(v.fecha).toLocaleString() : "—";
+            return `
+              <tr>
+                <td><strong>${v.numeroRecibo ?? "—"}</strong></td>
+                <td>${fechaFormateada}</td>
+                <td><strong style="color: #6ee7b7;">$${v.total?.toLocaleString() ?? "0"}</strong></td>
+              </tr>
+            `;
+          }).join("");
+        } else {
+          cuerpo.innerHTML = `<tr><td colspan="3" class="tabla-vacia">No se registraron ventas hoy.</td></tr>`;
+        }
+      } else {
+        document.getElementById("total-libros").textContent = "—";
+        document.getElementById("total-clientes").textContent = "—";
+        document.getElementById("total-cant-ventas").textContent = "—";
+        document.getElementById("total-ventas-monto").textContent = "—";
+        document.getElementById("tabla-ventas").innerHTML = `<tr><td colspan="3" class="tabla-vacia">Error al cargar la información.</td></tr>`;
+      }
+    }
+
+    cargarDashboard();
+  </script>
+
+</body>
+
+</html>

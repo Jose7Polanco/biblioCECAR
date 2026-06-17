@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBooks — Lotes</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/layout.js"></script>
+  <script>
+    verificarSesion();
+
+    const html = `
+    <div class="page-header">
+      <h2>Gestión de Lotes</h2>
+      <p>Administración y registro de lotes de inventario</p>
+    </div>
+
+    <!-- Barra de herramientas -->
+    <div class="filtros">
+      <label for="buscador">Filtrar por código:</label>
+      <input class="search-box" id="buscador" placeholder="Escribe el código..." oninput="filtrarLotesLocalmente()">
+      
+      <button class="btn btn-primary" onclick="mostrarFormularioCrear()" style="margin-left: auto;">+ Crear Lote</button>
+    </div>
+
+    <!-- Tabla de lotes -->
+    <div class="table-container" style="max-width: 600px;">
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th>Código de Lote</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-lotes">
+          <tr><td colspan="2" class="tabla-vacia">Cargando...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Formulario Crear Lote -->
+    <div class="form-seccion" id="form-container" style="display:none; margin-top: 24px; max-width: 600px;">
+      <h3>Crear Nuevo Lote</h3>
+      
+      <div class="form-grid" style="grid-template-columns: 1fr;">
+        <div class="form-grupo">
+          <label for="lote-codigo">Código del Lote (Debe ser un número) <span class="requerido">*</span></label>
+          <input type="number" id="lote-codigo" placeholder="Ej: 202601">
+        </div>
+      </div>
+
+      <div class="form-acciones">
+        <button class="btn btn-primary" onclick="guardarLote()">💾 Guardar Lote</button>
+        <button class="btn btn-secondary" onclick="ocultarFormulario()">Cancelar</button>
+      </div>
+    </div>
+    `;
+
+    renderLayout("lotes.html", "Lotes", html);
+
+    let lotesCache = [];
+
+    // Cargar lotes de la API
+    async function buscarLotesAPI() {
+      const data = await apiGet(API.LOTES.LISTAR);
+      if (data) {
+        lotesCache = data;
+        renderTabla(data);
+      }
+    }
+
+    function filtrarLotesLocalmente() {
+      const query = document.getElementById("buscador").value.trim();
+      if (!query) {
+        renderTabla(lotesCache);
+        return;
+      }
+
+      const filtrados = lotesCache.filter(l => 
+        (l.codigo ?? "").toString().includes(query)
+      );
+      renderTabla(filtrados);
+    }
+
+    function renderTabla(lista) {
+      const cuerpo = document.getElementById("tabla-lotes");
+      if (!lista || lista.length === 0) {
+        cuerpo.innerHTML = `<tr><td colspan="2" class="tabla-vacia">No se encontraron lotes.</td></tr>`;
+        return;
+      }
+
+      cuerpo.innerHTML = lista.map(l => {
+        // En DTO es: LoteDto(string Codigo, bool Actual)
+        const estadoBadge = l.actual ? "badge-activo" : "badge-inactivo";
+        const estadoTexto = l.actual ? "Lote Actual" : "Histórico";
+
+        return `
+          <tr>
+            <td><strong style="font-size: 16px;">Lote ${l.codigo}</strong></td>
+            <td><span class="badge ${estadoBadge}">${estadoTexto}</span></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function ocultarFormulario() {
+      document.getElementById("form-container").style.display = "none";
+    }
+
+    function mostrarFormularioCrear() {
+      document.getElementById("form-container").style.display = "block";
+      document.getElementById("lote-codigo").value = "";
+      document.getElementById("form-container").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function guardarLote() {
+      const codigo = document.getElementById("lote-codigo").value.trim();
+
+      if (!codigo) {
+        mostrarError("Debes ingresar un código para el lote.");
+        return;
+      }
+
+      // Validar que sea un número entero
+      if (isNaN(parseInt(codigo))) {
+        mostrarError("El código del lote debe ser un número.");
+        return;
+      }
+
+      // ── EJECUCIÓN CON COMPATIBILIDAD DUAL ──────────────────────
+      // 1. Intentar como DTO (objeto JSON) — especificado por el Swagger en producción (silencioso)
+      let resultado = await apiPost(API.LOTES.CREAR, { lote: parseInt(codigo) }, false);
+      
+      // 2. Si falla (retorna null), reintentar como string (especificado en el backend local C#)
+      if (!resultado) {
+        console.log("Reintentando creación de lote con string en el body para compatibilidad local C#...");
+        resultado = await apiPost(API.LOTES.CREAR, codigo, true);
+      }
+
+      if (resultado) {
+        mostrarExito("Lote creado correctamente.");
+        ocultarFormulario();
+        buscarLotesAPI();
+      }
+    }
+
+    // Inicializar cargando lotes
+    buscarLotesAPI();
+  </script>
+</body>
+
+</html>

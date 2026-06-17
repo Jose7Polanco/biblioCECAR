@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBooks — Mi Perfil</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    /* Estilos adicionales específicos del perfil */
+    .profile-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 40px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      max-width: 500px;
+      margin: 0 auto;
+      box-shadow: var(--shadow-lg);
+    }
+    .profile-avatar {
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--primary-start), var(--primary-end));
+      color: #fff;
+      font-size: 36px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 24px;
+      box-shadow: 0 0 20px var(--primary-glowing);
+    }
+    .profile-details {
+      width: 100%;
+      margin-top: 16px;
+      text-align: left;
+    }
+    .profile-field {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .profile-field:last-child {
+      border-bottom: none;
+    }
+    .profile-field strong {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .profile-field span {
+      color: #fff;
+      font-weight: 600;
+    }
+  </style>
+</head>
+
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/layout.js"></script>
+  <script>
+    verificarSesion();
+
+    const html = `
+    <div class="page-header">
+      <h2>Mi Perfil</h2>
+      <p>Consultar la información de tu cuenta de usuario</p>
+    </div>
+
+    <div class="profile-card">
+      <div class="profile-avatar" id="prof-avatar">-</div>
+      <h3 id="prof-name" style="font-size: 22px; font-weight: 700; color: #fff; margin-bottom: 4px;">Cargando...</h3>
+      <span class="badge" id="prof-role-badge">Cargando...</span>
+
+      <div class="profile-details">
+        <div class="profile-field">
+          <strong>ID Usuario:</strong>
+          <span id="prof-id">—</span>
+        </div>
+        <div class="profile-field">
+          <strong>Nombres:</strong>
+          <span id="prof-fullname">—</span>
+        </div>
+        <div class="profile-field">
+          <strong>Correo electrónico:</strong>
+          <span id="prof-email">—</span>
+        </div>
+        <div class="profile-field">
+          <strong>Rol de sistema:</strong>
+          <span id="prof-role-text">—</span>
+        </div>
+      </div>
+    </div>
+    `;
+
+    renderLayout("perfil.html", "Mi Perfil", html);
+
+    // Cargar perfil desde el backend
+    async function cargarPerfil() {
+      // Endpoint: GET /api/Usuarios/perfil
+      const data = await apiGet(API.AUTH.PERFIL);
+
+      if (data) {
+        // Generar Iniciales
+        const nombres = data.nombres ?? "Usuario";
+        const iniciales = nombres.split(" ").map(n => n[0]).join("").substring(0, 2).toUpperCase();
+        
+        // Asignar en UI
+        document.getElementById("prof-avatar").textContent = iniciales;
+        document.getElementById("prof-name").textContent = nombres;
+        document.getElementById("prof-fullname").textContent = nombres;
+        document.getElementById("prof-id").textContent = `#${data.id}`;
+        document.getElementById("prof-email").textContent = data.email ?? "—";
+
+        // Mapeo e impresión del rol
+        let badgeClass = "badge-invitado";
+        let textoRol = "Invitado";
+        if (data.rol === "Admin" || data.rol == 1) {
+          badgeClass = "badge-admin";
+          textoRol = "Administrador";
+        } else if (data.rol === "Vendedor" || data.rol == 2) {
+          badgeClass = "badge-bib";
+          textoRol = "Bibliotecario";
+        }
+
+        const badgeEl = document.getElementById("prof-role-badge");
+        badgeEl.className = `badge ${badgeClass}`;
+        badgeEl.textContent = textoRol;
+
+        document.getElementById("prof-role-text").textContent = textoRol;
+      } else {
+        document.getElementById("prof-name").textContent = "Error al cargar";
+      }
+    }
+
+    cargarPerfil();
+  </script>
+</body>
+
+</html>

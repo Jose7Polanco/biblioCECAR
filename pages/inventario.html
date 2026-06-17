@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBooks — Inventario</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    /* Estilos específicos de pestañas */
+    .tabs-cabecera {
+      display: flex;
+      gap: 12px;
+      border-bottom: 1px solid var(--border-color);
+      margin-bottom: 20px;
+    }
+    .tab-btn {
+      padding: 10px 20px;
+      background: transparent;
+      color: var(--text-muted);
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: var(--transition);
+      font-family: var(--font-family);
+    }
+    .tab-btn:hover {
+      color: #fff;
+    }
+    .tab-btn.active {
+      color: var(--primary-start);
+      border-bottom-color: var(--primary-start);
+    }
+  </style>
+</head>
+
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/layout.js"></script>
+  <script>
+    verificarSesion();
+
+    const html = `
+    <div class="page-header">
+      <h2>Inventario de Libros</h2>
+      <p>Existencias, stock disponible y desglose por lotes</p>
+    </div>
+
+    <!-- Pestañas de Navegación -->
+    <div class="tabs-cabecera">
+      <button class="tab-btn active" id="btn-tab-general" onclick="cambiarPestana('general')">Stock General</button>
+      <button class="tab-btn" id="btn-tab-lotes" onclick="cambiarPestana('lotes')">Detalle por Lotes</button>
+    </div>
+
+    <!-- Pestaña 1: Stock General (Tarjetas) -->
+    <div id="vista-general">
+      <div class="inv-grid" id="inventario-general-cards">
+        <div style="grid-column: 1 / -1;" class="tabla-vacia">Cargando stock general...</div>
+      </div>
+    </div>
+
+    <!-- Pestaña 2: Stock Detallado por Lotes (Tabla con filtro) -->
+    <div id="vista-lotes" style="display: none;">
+      <div class="filtros" style="margin-bottom: 20px;">
+        <label for="filtro-lote-num">Buscar por código de Lote:</label>
+        <input type="number" id="filtro-lote-num" placeholder="Ej: 202601" oninput="cargarStockLotesAPI()">
+      </div>
+      <div class="table-container">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th>Lote</th>
+              <th>Libro</th>
+              <th>Detalles</th>
+              <th>Tipo</th>
+              <th>Unidades Ingresadas</th>
+              <th>Unidades Vendidas</th>
+              <th>Stock Disponible</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-inventario-lotes">
+            <tr><td colspan="7" class="tabla-vacia">Cargando detalle de lotes...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    `;
+
+    renderLayout("inventario.html", "Inventario", html);
+
+    // Cambiar de pestaña
+    function cambiarPestana(vista) {
+      if (vista === 'general') {
+        document.getElementById("btn-tab-general").classList.add("active");
+        document.getElementById("btn-tab-lotes").classList.remove("active");
+        document.getElementById("vista-general").style.display = "block";
+        document.getElementById("vista-lotes").style.display = "none";
+        cargarStockGeneralAPI();
+      } else {
+        document.getElementById("btn-tab-general").classList.remove("active");
+        document.getElementById("btn-tab-lotes").classList.add("active");
+        document.getElementById("vista-general").style.display = "none";
+        document.getElementById("vista-lotes").style.display = "block";
+        cargarStockLotesAPI();
+      }
+    }
+
+    // Cargar Stock General (Pestaña 1)
+    async function cargarStockGeneralAPI() {
+      const cardsContainer = document.getElementById("inventario-general-cards");
+      cardsContainer.innerHTML = `<div style="grid-column: 1 / -1;" class="tabla-vacia">Cargando stock general...</div>`;
+
+      // Endpoint: GET /api/Inventarios/stock
+      const data = await apiGet(API.INVENTARIO.STOCK_GENERAL);
+      
+      if (data && data.length > 0) {
+        cardsContainer.innerHTML = data.map(s => {
+          const colorStock = s.stockTotal > 0 ? "var(--success)" : "var(--danger)";
+          return `
+            <div class="inv-card">
+              <div class="lote-lbl">${s.tipo === "StudentsBook" || s.tipo === "1" ? "Student's Book" : "Workbook"}</div>
+              <div class="libro-nombre">${s.nombre ?? "—"}</div>
+              <div class="stock-txt">Nivel: <strong style="color:#fff;">${s.nivel ?? "—"}</strong></div>
+              <div class="stock-num" style="color: ${colorStock};">${s.stockTotal ?? 0}</div>
+              <div class="stock-txt">unidades disponibles</div>
+            </div>
+          `;
+        }).join("");
+      } else {
+        cardsContainer.innerHTML = `<div style="grid-column: 1 / -1;" class="tabla-vacia">No hay stock registrado en el sistema.</div>`;
+      }
+    }
+
+    // Cargar Detalle por Lotes (Pestaña 2)
+    async function cargarStockLotesAPI() {
+      const loteFiltro = document.getElementById("filtro-lote-num").value;
+      const cuerpo = document.getElementById("tabla-inventario-lotes");
+      cuerpo.innerHTML = `<tr><td colspan="7" class="tabla-vacia">Cargando detalle de lotes...</td></tr>`;
+
+      // Endpoint: GET /api/Inventarios o GET /api/Inventarios?lote=XXXX
+      let url = API.INVENTARIO.STOCK_GENERAL.replace("/stock", ""); // Saca /stock para usar /api/Inventarios
+      if (loteFiltro) {
+        url += `?lote=${loteFiltro}`;
+      }
+
+      const data = await apiGet(url);
+
+      if (data && data.length > 0) {
+        cuerpo.innerHTML = data.map(i => {
+          const textoTipo = i.tipoLibro === "StudentsBook" || i.tipoLibro === "1" ? "Student's Book" : "Workbook";
+          const colorStock = i.stockDisponible > 0 ? "color: var(--success);" : "color: var(--danger);";
+          
+          return `
+            <tr>
+              <td><span class="badge badge-invitado">Lote ${i.lote}</span></td>
+              <td><strong>${i.nombreLibro ?? "—"}</strong></td>
+              <td>Nivel ${i.nivelLibro ?? "—"} · ${i.edicionLibro ?? "—"}</td>
+              <td>${textoTipo}</td>
+              <td>${i.cantidadIngresada ?? 0}</td>
+              <td>${i.cantidadVendida ?? 0}</td>
+              <td><strong style="${colorStock}">${i.stockDisponible ?? 0}</strong></td>
+            </tr>
+          `;
+        }).join("");
+      } else {
+        cuerpo.innerHTML = `<tr><td colspan="7" class="tabla-vacia">No se encontraron existencias para este lote.</td></tr>`;
+      }
+    }
+
+    // Inicializar cargando la primera pestaña
+    cargarStockGeneralAPI();
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBooks — Clientes</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/layout.js"></script>
+  <script>
+    verificarSesion();
+
+    const html = `
+    <div class="page-header">
+      <h2>Gestión de Clientes</h2>
+      <p>Administración y registro de lectores de la biblioteca</p>
+    </div>
+
+    <!-- Barra de búsqueda y herramientas -->
+    <div class="filtros">
+      <label for="buscador">Buscar:</label>
+      <input class="search-box" id="buscador" placeholder="Buscar por nombre..." oninput="filtrarClientesLocalmente()">
+      
+      <button class="btn btn-primary" onclick="mostrarFormularioCrear()" style="margin-left: auto;">+ Nuevo cliente</button>
+    </div>
+
+    <!-- Tabla de clientes -->
+    <div class="table-container">
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th>Identificación</th>
+            <th>Nombre</th>
+            <th>Correo</th>
+            <th>Celular</th>
+            <th>Fecha Nacimiento</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-clientes">
+          <tr><td colspan="6" class="tabla-vacia">Cargando...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Formulario Crear/Editar -->
+    <div class="form-seccion" id="form-container" style="display:none; margin-top: 24px;">
+      <h3 id="form-titulo">Registrar nuevo cliente</h3>
+      <input type="hidden" id="es-edicion" value="false">
+      
+      <div class="form-grid">
+        <div class="form-grupo" id="grupo-identificacion">
+          <label for="identificacion">Identificación (Cédula/TI) <span class="requerido">*</span></label>
+          <input type="text" id="identificacion" placeholder="Ej: 1100223344">
+        </div>
+        <div class="form-grupo">
+          <label for="nombres">Nombres completos <span class="requerido">*</span> <small style="color: var(--text-muted); font-weight: normal; font-size: 11px;">(sin acentos/tildes)</small></label>
+          <input type="text" id="nombres" placeholder="Ej: Carlos Gomez">
+        </div>
+        <div class="form-grupo">
+          <label for="email">Correo electrónico <span class="requerido">*</span></label>
+          <input type="email" id="email" placeholder="Ej: cgomez@mail.com">
+        </div>
+        <div class="form-grupo">
+          <label for="celular">Celular <span class="requerido">*</span> <small style="color: var(--text-muted); font-weight: normal; font-size: 11px;">(exactamente 10 dígitos)</small></label>
+          <input type="text" id="celular" placeholder="Ej: 3001234567" maxlength="10">
+        </div>
+        <div class="form-grupo">
+          <label for="fechaNacimiento">Fecha de nacimiento <span class="requerido">*</span></label>
+          <input type="date" id="fechaNacimiento">
+        </div>
+      </div>
+
+      <div class="form-acciones">
+        <button class="btn btn-primary" onclick="guardarCliente()">💾 Guardar</button>
+        <button class="btn btn-secondary" onclick="ocultarFormulario()">Cancelar</button>
+      </div>
+    </div>
+    `;
+
+    renderLayout("clientes.html", "Clientes", html);
+
+    let clientesCache = [];
+
+    // Cargar clientes de la API
+    async function buscarClientesAPI() {
+      const data = await apiGet(API.CLIENTES.LISTAR);
+      if (data) {
+        clientesCache = data;
+        renderTabla(data);
+      }
+    }
+
+    // Filtrado local rápido por teclado
+    function filtrarClientesLocalmente() {
+      const query = document.getElementById("buscador").value.toLowerCase().trim();
+      if (!query) {
+        renderTabla(clientesCache);
+        return;
+      }
+
+      const filtrados = clientesCache.filter(c => 
+        (c.nombres ?? "").toLowerCase().includes(query) ||
+        (c.email ?? "").toLowerCase().includes(query) ||
+        (c.identificacion ?? "").includes(query)
+      );
+      renderTabla(filtrados);
+    }
+
+    function renderTabla(lista) {
+      const cuerpo = document.getElementById("tabla-clientes");
+      if (!lista || lista.length === 0) {
+        cuerpo.innerHTML = `<tr><td colspan="6" class="tabla-vacia">No se encontraron clientes.</td></tr>`;
+        return;
+      }
+
+      cuerpo.innerHTML = lista.map(c => {
+        // Formatear la fecha de nacimiento (YYYY-MM-DD) para mostrar en español
+        let fechaMostrar = "—";
+        if (c.fechaNacimiento) {
+          const partes = c.fechaNacimiento.split("T")[0].split("-");
+          if (partes.length === 3) {
+            fechaMostrar = `${partes[2]}/${partes[1]}/${partes[0]}`;
+          }
+        }
+
+        return `
+          <tr>
+            <td><strong>${c.identificacion ?? "—"}</strong></td>
+            <td>${c.nombres ?? "—"}</td>
+            <td>${c.email ?? "—"}</td>
+            <td>${c.celular ?? "—"}</td>
+            <td>${fechaMostrar}</td>
+            <td>
+              <div class="acciones">
+                <button class="btn btn-secondary btn-small" onclick="mostrarFormularioEditar('${c.identificacion}')">Editar</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function ocultarFormulario() {
+      document.getElementById("form-container").style.display = "none";
+    }
+
+    function mostrarFormularioCrear() {
+      document.getElementById("form-container").style.display = "block";
+      document.getElementById("form-titulo").textContent = "Registrar nuevo cliente";
+      document.getElementById("es-edicion").value = "false";
+      
+      // Mostrar campo identificación
+      document.getElementById("grupo-identificacion").style.display = "flex";
+      
+      // Limpiar campos
+      document.getElementById("identificacion").value = "";
+      document.getElementById("nombres").value = "";
+      document.getElementById("email").value = "";
+      document.getElementById("celular").value = "";
+      document.getElementById("fechaNacimiento").value = "";
+
+      document.getElementById("form-container").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function mostrarFormularioEditar(identificacion) {
+      const c = await apiGet(API.CLIENTES.DETALLE(identificacion));
+      if (!c) return;
+
+      document.getElementById("form-container").style.display = "block";
+      document.getElementById("form-titulo").textContent = "Editar cliente";
+      document.getElementById("es-edicion").value = "true";
+
+      // Ocultar campo identificación en edición (no modificable según DTO)
+      document.getElementById("grupo-identificacion").style.display = "none";
+      document.getElementById("identificacion").value = c.identificacion;
+
+      document.getElementById("nombres").value = c.nombres ?? "";
+      document.getElementById("email").value = c.email ?? "";
+      document.getElementById("celular").value = c.celular ?? "";
+      
+      // Ajustar fecha para input date (YYYY-MM-DD)
+      if (c.fechaNacimiento) {
+        document.getElementById("fechaNacimiento").value = c.fechaNacimiento.split("T")[0];
+      } else {
+        document.getElementById("fechaNacimiento").value = "";
+      }
+
+      document.getElementById("form-container").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function guardarCliente() {
+      const esEdicion = document.getElementById("es-edicion").value === "true";
+      const identificacion = document.getElementById("identificacion").value.trim();
+      const nombresRaw = document.getElementById("nombres").value.trim();
+      const email = document.getElementById("email").value.trim();
+      const celular = document.getElementById("celular").value.trim();
+      const fechaNacimiento = document.getElementById("fechaNacimiento").value;
+
+      if (!identificacion || !nombresRaw || !email || !celular || !fechaNacimiento) {
+        mostrarError("Todos los campos con * son obligatorios.");
+        return;
+      }
+
+      // Validar celular exactamente 10 dígitos
+      if (!/^\d{10}$/.test(celular)) {
+        mostrarError("El número de celular debe tener exactamente 10 dígitos numéricos.");
+        return;
+      }
+
+      if (!email.includes("@")) {
+        mostrarError("El correo electrónico no tiene un formato válido.");
+        return;
+      }
+
+      // Normalizar nombres para remover acentos/tildes (requisito del backend)
+      const nombres = nombresRaw.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+      let resultado;
+      if (esEdicion) {
+        // PUT /api/Clientes/{identificacion}
+        const body = {
+          nombres,
+          email,
+          celular,
+          fechaNacimiento
+        };
+        resultado = await apiPut(API.CLIENTES.EDITAR(identificacion), body);
+      } else {
+        // POST /api/Clientes
+        const body = {
+          identificacion,
+          nombres,
+          email,
+          celular,
+          fechaNacimiento
+        };
+        resultado = await apiPost(API.CLIENTES.CREAR, body);
+      }
+
+      if (resultado) {
+        mostrarExito(esEdicion ? "Cliente actualizado correctamente." : "Cliente registrado correctamente.");
+        ocultarFormulario();
+        buscarClientesAPI();
+      }
+    }
+
+    // Inicializar carga
+    buscarClientesAPI();
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBooks — Ingresos de Inventario</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/layout.js"></script>
+  <script>
+    verificarSesion();
+
+    const html = `
+    <div class="page-header">
+      <h2>Ingresos de Inventario</h2>
+      <p>Registrar y consultar ingresos de libros al stock</p>
+    </div>
+
+    <!-- Barra de herramientas / Filtros -->
+    <div class="filtros">
+      <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+        <label for="filtro-libro">Libro:</label>
+        <select id="filtro-libro" onchange="buscarIngresosAPI()">
+          <option value="">Todos los libros</option>
+        </select>
+        
+        <label for="filtro-lote">Lote:</label>
+        <select id="filtro-lote" onchange="buscarIngresosAPI()">
+          <option value="">Todos los lotes</option>
+        </select>
+
+        <label for="filtro-desde">Desde:</label>
+        <input type="date" id="filtro-desde" onchange="buscarIngresosAPI()">
+
+        <label for="filtro-hasta">Hasta:</label>
+        <input type="date" id="filtro-hasta" onchange="buscarIngresosAPI()">
+      </div>
+      <button class="btn btn-primary" onclick="mostrarFormularioCrear()" style="margin-left: auto;">+ Registrar ingreso</button>
+    </div>
+
+    <!-- Tabla de ingresos -->
+    <div class="table-container">
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Libro</th>
+            <th>Lote</th>
+            <th>Unidades</th>
+            <th>Valor Compra</th>
+            <th>Valor Venta</th>
+            <th>Fecha</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-ingresos">
+          <tr><td colspan="8" class="tabla-vacia">Cargando...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Modal/Formulario de Registro -->
+    <div class="form-seccion" id="form-container" style="display:none; margin-top: 24px;">
+      <h3 id="form-titulo">Registrar ingreso de inventario</h3>
+      
+      <div class="form-grid">
+        <div class="form-grupo">
+          <label for="libroId">Libro <span class="requerido">*</span></label>
+          <select id="libroId">
+            <option value="">Selecciona un libro...</option>
+          </select>
+        </div>
+        <div class="form-grupo">
+          <label for="lote">Lote <span class="requerido">*</span></label>
+          <select id="lote">
+            <option value="">Selecciona un lote...</option>
+          </select>
+        </div>
+        <div class="form-grupo">
+          <label for="unidades">Unidades <span class="requerido">*</span></label>
+          <input type="number" id="unidades" placeholder="Ej: 50" min="1">
+        </div>
+        <div class="form-grupo">
+          <label for="valorCompra">Valor Compra <span class="requerido">*</span></label>
+          <input type="number" step="0.01" id="valorCompra" placeholder="Ej: 35000">
+        </div>
+        <div class="form-grupo">
+          <label for="valorVentaPublico">Valor Venta Público <span class="requerido">*</span></label>
+          <input type="number" step="0.01" id="valorVentaPublico" placeholder="Ej: 50000">
+        </div>
+      </div>
+
+      <div class="form-acciones">
+        <button class="btn btn-primary" onclick="guardarIngreso()">💾 Registrar</button>
+        <button class="btn btn-secondary" onclick="ocultarFormulario()">Cancelar</button>
+      </div>
+    </div>
+
+    <!-- Sección de detalles -->
+    <div class="form-seccion" id="detalle-container" style="display:none; margin-top: 24px;">
+      <h3>Detalle del Ingreso</h3>
+      <div class="form-grid" style="grid-template-columns: 1fr 1fr 1fr;">
+        <div class="form-grupo"><strong>ID Ingreso:</strong> <span id="det-id"></span></div>
+        <div class="form-grupo"><strong>Libro:</strong> <span id="det-libro"></span></div>
+        <div class="form-grupo"><strong>Lote:</strong> <span id="det-lote"></span></div>
+        <div class="form-grupo"><strong>Unidades:</strong> <span id="det-unidades"></span></div>
+        <div class="form-grupo"><strong>Valor Compra:</strong> <span id="det-compra"></span></div>
+        <div class="form-grupo"><strong>Valor Venta Público:</strong> <span id="det-venta"></span></div>
+        <div class="form-grupo" style="grid-column: 1 / -1;"><strong>Fecha de Registro:</strong> <span id="det-fecha"></span></div>
+      </div>
+      <div class="form-acciones">
+        <button class="btn btn-secondary" onclick="document.getElementById('detalle-container').style.display='none'">Cerrar Detalles</button>
+      </div>
+    </div>
+    `;
+
+    renderLayout("ingresos.html", "Ingresos", html);
+
+    let librosCache = [];
+    let lotesCache = [];
+
+    // Cargar listas iniciales para los filtros y los formularios
+    async function inicializarListas() {
+      // 1. Cargar libros
+      const libros = await apiGet(API.LIBROS.LISTAR);
+      if (libros) {
+        librosCache = libros;
+        
+        // Poblar filtro libro
+        const filtroLibro = document.getElementById("filtro-libro");
+        const libroSelect = document.getElementById("libroId");
+        
+        libros.forEach(l => {
+          const optFiltro = new Option(`${l.nombre} (${l.edicion})`, l.id);
+          const optSelect = new Option(`${l.nombre} (${l.edicion})`, l.id);
+          filtroLibro.add(optFiltro);
+          libroSelect.add(optSelect);
+        });
+      }
+
+      // 2. Cargar lotes
+      const lotes = await apiGet(API.LOTES.LISTAR);
+      if (lotes) {
+        lotesCache = lotes;
+        
+        // Poblar filtro lote
+        const filtroLote = document.getElementById("filtro-lote");
+        const loteSelect = document.getElementById("lote");
+        
+        lotes.forEach(lot => {
+          const cod = lot.codigo;
+          const optFiltro = new Option(`Lote ${cod}`, cod);
+          const optSelect = new Option(`Lote ${cod}`, cod);
+          filtroLote.add(optFiltro);
+          loteSelect.add(optSelect);
+        });
+      }
+
+      // Cargar los ingresos
+      buscarIngresosAPI();
+    }
+
+    // Cargar ingresos desde la API
+    async function buscarIngresosAPI() {
+      const libroId = document.getElementById("filtro-libro").value;
+      const lote = document.getElementById("filtro-lote").value;
+      const desde = document.getElementById("filtro-desde").value;
+      const hasta = document.getElementById("filtro-hasta").value;
+
+      // Armar query params
+      let params = [];
+      if (libroId) params.push(`libroId=${libroId}`);
+      if (lote) params.push(`Lote=${lote}`);
+      if (desde) {
+        const dISO = new Date(desde).toISOString();
+        params.push(`Desde=${encodeURIComponent(dISO)}`);
+      }
+      if (hasta) {
+        // Ajustar hasta el final del día en ISO
+        const hDate = new Date(hasta);
+        hDate.setHours(23, 59, 59, 999);
+        params.push(`Hasta=${encodeURIComponent(hDate.toISOString())}`);
+      }
+
+      const url = API.INGRESOS.LISTAR + (params.length > 0 ? "?" + params.join("&") : "");
+      
+      const data = await apiGet(url);
+      renderTabla(data);
+    }
+
+    function renderTabla(lista) {
+      const cuerpo = document.getElementById("tabla-ingresos");
+      if (!lista || lista.length === 0) {
+        cuerpo.innerHTML = `<tr><td colspan="8" class="tabla-vacia">No se encontraron ingresos de inventario.</td></tr>`;
+        return;
+      }
+
+      cuerpo.innerHTML = lista.map(i => {
+        const fechaFormateada = i.fechaIngreso ? new Date(i.fechaIngreso).toLocaleDateString() : "—";
+        const nombreLibro = i.libro?.nombre ?? (librosCache.find(l => l.id === i.libroId)?.nombre ?? `Libro #${i.libroId}`);
+
+        return `
+          <tr>
+            <td><strong>#${i.id}</strong></td>
+            <td>${nombreLibro}</td>
+            <td><span class="badge badge-invitado">Lote ${i.lote}</span></td>
+            <td>${i.unidades}</td>
+            <td>$${i.valorCompra?.toLocaleString() ?? "—"}</td>
+            <td>$${i.valorVentaPublico?.toLocaleString() ?? "—"}</td>
+            <td>${fechaFormateada}</td>
+            <td>
+              <div class="acciones">
+                <button class="btn btn-secondary btn-small" onclick="verDetalle(${i.id})">Detalles</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function ocultarFormulario() {
+      document.getElementById("form-container").style.display = "none";
+    }
+
+    function mostrarFormularioCrear() {
+      document.getElementById("form-container").style.display = "block";
+      document.getElementById("detalle-container").style.display = "none";
+
+      // Limpiar campos
+      document.getElementById("libroId").value = "";
+      document.getElementById("lote").value = "";
+      document.getElementById("unidades").value = "";
+      document.getElementById("valorCompra").value = "";
+      document.getElementById("valorVentaPublico").value = "";
+
+      document.getElementById("form-container").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function verDetalle(id) {
+      const i = await apiGet(API.INGRESOS.DETALLE(id));
+      if (!i) return;
+
+      document.getElementById("detalle-container").style.display = "block";
+      document.getElementById("form-container").style.display = "none";
+
+      document.getElementById("det-id").textContent = `#${i.id}`;
+      document.getElementById("det-libro").textContent = i.libro?.nombre ?? `ID #${i.libroId}`;
+      document.getElementById("det-lote").textContent = `Lote ${i.lote}`;
+      document.getElementById("det-unidades").textContent = i.unidades;
+      document.getElementById("det-compra").textContent = `$${i.valorCompra?.toLocaleString() ?? "—"}`;
+      document.getElementById("det-venta").textContent = `$${i.valorVentaPublico?.toLocaleString() ?? "—"}`;
+      document.getElementById("det-fecha").textContent = i.fechaIngreso ? new Date(i.fechaIngreso).toLocaleString() : "—";
+
+      document.getElementById("detalle-container").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function guardarIngreso() {
+      const libroId = document.getElementById("libroId").value;
+      const lote = document.getElementById("lote").value;
+      const unidades = document.getElementById("unidades").value;
+      const valorCompra = document.getElementById("valorCompra").value;
+      const valorVentaPublico = document.getElementById("valorVentaPublico").value;
+
+      if (!libroId || !lote || !unidades || !valorCompra || !valorVentaPublico) {
+        mostrarError("Todos los campos con * son obligatorios.");
+        return;
+      }
+
+      const body = {
+        libroId: parseInt(libroId),
+        unidades: parseInt(unidades),
+        lote: lote,
+        valorCompra: parseFloat(valorCompra),
+        valorVentaPublico: parseFloat(valorVentaPublico)
+      };
+
+      const resultado = await apiPost(API.INGRESOS.CREAR, body);
+      if (resultado) {
+        mostrarExito("Ingreso de inventario registrado correctamente.");
+        ocultarFormulario();
+        buscarIngresosAPI();
+      }
+    }
+
+    // Inicializar listas al cargar
+    inicializarListas();
+  </script>
+</body>
+
+</html>

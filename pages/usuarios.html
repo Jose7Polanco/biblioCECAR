@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBooks — Usuarios</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body>
+  <script src="../js/api.js"></script>
+  <script src="../js/layout.js"></script>
+  <script>
+    verificarSesion();
+
+    const html = `
+    <div class="page-header">
+      <h2>Usuarios del sistema</h2>
+      <p>Crear, editar, activar y desactivar usuarios</p>
+    </div>
+
+    <!-- Barra de herramientas -->
+    <div class="filtros">
+      <label for="buscador">Buscar:</label>
+      <input class="search-box" id="buscador" placeholder="Buscar por nombre o correo..." oninput="filtrarLocalmente()">
+      
+      <label for="filtro-rol">Rol:</label>
+      <select id="filtro-rol" onchange="buscarUsuariosAPI()">
+        <option value="">Todos los roles</option>
+        <option value="1">Administrador</option>
+        <option value="2">Bibliotecario</option>
+        <option value="3">Invitado</option>
+      </select>
+      
+      <button class="btn btn-primary" onclick="mostrarFormularioCrear()" style="margin-left: auto;">+ Nuevo usuario</button>
+    </div>
+
+    <!-- Tabla de usuarios -->
+    <div class="table-container">
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th>Identificación</th>
+            <th>Nombre</th>
+            <th>Correo</th>
+            <th>Rol</th>
+            <th>Estado</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-usuarios">
+          <tr><td colspan="6" class="tabla-vacia">Cargando...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Formulario Crear/Editar -->
+    <div class="form-seccion" id="form-container" style="display:none; margin-top: 24px;">
+      <h3 id="form-titulo">Crear nuevo usuario</h3>
+      <input type="hidden" id="usuario-id">
+      <input type="hidden" id="usuario-activo-estado"> <!-- Conserva estado para updates -->
+      
+      <div class="form-grid">
+        <div class="form-grupo" id="grupo-identificacion">
+          <label for="identificacion">Identificación <span class="requerido">*</span></label>
+          <input type="text" id="identificacion" placeholder="Ej: 892201263">
+        </div>
+        <div class="form-grupo">
+          <label for="nombres">Nombre completo <span class="requerido">*</span></label>
+          <input type="text" id="nombres" placeholder="Ej: María Torres">
+        </div>
+        <div class="form-grupo">
+          <label for="correo">Correo electrónico <span class="requerido">*</span></label>
+          <input type="email" id="correo" placeholder="Ej: maria@yopmail.com">
+        </div>
+        <div class="form-grupo" id="grupo-contrasena">
+          <label for="contrasena">Contraseña <span class="requerido">*</span></label>
+          <input type="password" id="contrasena" placeholder="Mínimo 8 caracteres">
+        </div>
+        <div class="form-grupo">
+          <label for="rol">Rol <span class="requerido">*</span></label>
+          <select id="rol">
+            <option value="1">Administrador</option>
+            <option value="2">Bibliotecario</option>
+            <option value="3">Invitado</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-acciones">
+        <button class="btn btn-primary" onclick="guardarUsuario()">💾 Guardar</button>
+        <button class="btn btn-secondary" onclick="ocultarFormulario()">Cancelar</button>
+      </div>
+    </div>
+    `;
+
+    renderLayout("usuarios.html", "Gestión de Usuarios", html);
+
+    let usuariosCache = [];
+
+    // Cargar usuarios desde la API
+    async function buscarUsuariosAPI() {
+      const buscador = document.getElementById("buscador").value.trim();
+      const rolFiltro = document.getElementById("filtro-rol").value;
+
+      // Armar query params
+      let query = [];
+      if (buscador) query.push(`nombres=${encodeURIComponent(buscador)}`);
+      if (rolFiltro) query.push(`rol=${rolFiltro}`);
+      
+      const url = API.USUARIOS.LISTAR + (query.length > 0 ? "?" + query.join("&") : "");
+      
+      const data = await apiGet(url);
+      if (data) {
+        usuariosCache = data;
+        renderTabla(data);
+      }
+    }
+
+    // Filtrado local rápido por teclado
+    function filtrarLocalmente() {
+      const query = document.getElementById("buscador").value.toLowerCase().trim();
+      if (!query) {
+        renderTabla(usuariosCache);
+        return;
+      }
+
+      const filtrados = usuariosCache.filter(u => 
+        (u.nombres ?? u.nombre ?? "").toLowerCase().includes(query) ||
+        (u.email ?? u.correo ?? "").toLowerCase().includes(query) ||
+        (u.identificacion ?? "").includes(query)
+      );
+      renderTabla(filtrados);
+    }
+
+    function renderTabla(lista) {
+      const cuerpo = document.getElementById("tabla-usuarios");
+      if (!lista || lista.length === 0) {
+        cuerpo.innerHTML = `<tr><td colspan="6" class="tabla-vacia">No se encontraron usuarios.</td></tr>`;
+        return;
+      }
+
+      cuerpo.innerHTML = lista.map(u => {
+        // Mapear rol a visual
+        let badgeRol = "badge-invitado";
+        let textoRol = "Invitado";
+        if (u.rol === "Admin" || u.rol == 1) {
+          badgeRol = "badge-admin";
+          textoRol = "Administrador";
+        } else if (u.rol === "Vendedor" || u.rol == 2) {
+          badgeRol = "badge-bib";
+          textoRol = "Bibliotecario";
+        }
+
+        const badgeEstado = u.activo ? "badge-activo" : "badge-inactivo";
+        const textoEstado = u.activo ? "Activo" : "Inactivo";
+
+        const btnEstado = u.activo
+          ? `<button class="btn btn-danger btn-small" onclick="cambiarEstadoUsuario(${u.id}, false)">Desactivar</button>`
+          : `<button class="btn btn-primary btn-small" onclick="cambiarEstadoUsuario(${u.id}, true)">Activar</button>`;
+
+        // Ocultar botón de estado y edición para uno mismo (el usuario logueado no puede desactivarse a sí mismo)
+        const loggedUser = getUsuario();
+        const esMismoUsuario = loggedUser?.id === u.id;
+        const accionesHtml = esMismoUsuario 
+          ? `<span style="font-size:12px;color:var(--text-muted);font-style:italic;">Sesión activa</span>`
+          : `
+            <button class="btn btn-secondary btn-small" onclick="mostrarFormularioEditar(${u.id})">Editar</button>
+            ${btnEstado}
+          `;
+
+        return `
+          <tr>
+            <td><strong>${u.identificacion ?? "—"}</strong></td>
+            <td>${u.nombres ?? u.nombre ?? "—"}</td>
+            <td>${u.email ?? u.correo ?? "—"}</td>
+            <td><span class="badge ${badgeRol}">${textoRol}</span></td>
+            <td><span class="badge ${badgeEstado}">${textoEstado}</span></td>
+            <td><div class="acciones">${accionesHtml}</div></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function ocultarFormulario() {
+      document.getElementById("form-container").style.display = "none";
+    }
+
+    function mostrarFormularioCrear() {
+      document.getElementById("form-container").style.display = "block";
+      document.getElementById("form-titulo").textContent = "Crear nuevo usuario";
+      document.getElementById("usuario-id").value = "";
+      document.getElementById("usuario-activo-estado").value = "true";
+      
+      // Mostrar campos de identificación y contraseña
+      document.getElementById("grupo-identificacion").style.display = "flex";
+      document.getElementById("grupo-contrasena").style.display = "flex";
+      
+      // Limpiar campos
+      document.getElementById("identificacion").value = "";
+      document.getElementById("nombres").value = "";
+      document.getElementById("correo").value = "";
+      document.getElementById("contrasena").value = "";
+      document.getElementById("rol").value = "2"; // Por defecto Bibliotecario
+      
+      document.getElementById("form-container").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function mostrarFormularioEditar(id) {
+      const u = await apiGet(API.USUARIOS.DETALLE(id));
+      if (!u) return;
+
+      document.getElementById("form-container").style.display = "block";
+      document.getElementById("form-titulo").textContent = "Editar usuario";
+      document.getElementById("usuario-id").value = u.id;
+      document.getElementById("usuario-activo-estado").value = u.activo;
+
+      // Ocultar identificación y contraseña en edición según las especificaciones del DTO
+      document.getElementById("grupo-identificacion").style.display = "none";
+      document.getElementById("grupo-contrasena").style.display = "none";
+
+      document.getElementById("nombres").value = u.nombres ?? "";
+      document.getElementById("correo").value = u.email ?? "";
+      
+      // Mapear rol string a value
+      let rolVal = "3";
+      if (u.rol === "Admin") rolVal = "1";
+      if (u.rol === "Vendedor") rolVal = "2";
+      document.getElementById("rol").value = rolVal;
+
+      document.getElementById("form-container").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function guardarUsuario() {
+      const id = document.getElementById("usuario-id").value;
+      const nombres = document.getElementById("nombres").value.trim();
+      const correo = document.getElementById("correo").value.trim();
+      const rol = document.getElementById("rol").value;
+      
+      if (!nombres || !correo) {
+        mostrarError("Todos los campos con * son obligatorios.");
+        return;
+      }
+
+      if (!correo.includes("@")) {
+        mostrarError("El correo electrónico no es válido.");
+        return;
+      }
+
+      let resultado;
+      if (id) {
+        // Actualizar usuario
+        const activo = document.getElementById("usuario-activo-estado").value === "true";
+        const body = {
+          nombres,
+          email: correo,
+          rol: parseInt(rol),
+          activo
+        };
+        resultado = await apiPut(API.USUARIOS.EDITAR(id), body);
+      } else {
+        // Crear usuario
+        const identificacion = document.getElementById("identificacion").value.trim();
+        const contrasena = document.getElementById("contrasena").value.trim();
+        
+        if (!identificacion || !contrasena) {
+          mostrarError("La identificación y la contraseña son obligatorias para crear un usuario.");
+          return;
+        }
+
+        if (contrasena.length < 8) {
+          mostrarError("La contraseña debe tener al menos 8 caracteres.");
+          return;
+        }
+
+        const body = {
+          identificacion,
+          nombres,
+          email: correo,
+          password: contrasena,
+          rol: parseInt(rol)
+        };
+        resultado = await apiPost(API.USUARIOS.CREAR, body);
+      }
+
+      if (resultado) {
+        mostrarExito(id ? "Usuario actualizado correctamente." : "Usuario creado correctamente. Revisa el correo si aplica.");
+        ocultarFormulario();
+        buscarUsuariosAPI();
+      }
+    }
+
+    async function cambiarEstadoUsuario(id, nuevoEstado) {
+      // Llamada al endpoint: PATCH /api/Usuarios/{id}/estado?activo=true/false
+      const url = API.USUARIOS.ESTADO(id, nuevoEstado);
+      const resultado = await apiPatch(url);
+      if (resultado) {
+        mostrarExito(`Usuario ${nuevoEstado ? "activado" : "desactivado"} correctamente.`);
+        buscarUsuariosAPI();
+      }
+    }
+
+    // Carga inicial
+    buscarUsuariosAPI();
+  </script>
+</body>
+
+</html>
